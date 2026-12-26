@@ -124,12 +124,12 @@ function renderGame() {
     w.hidden = false; $('entryPanel').hidden = true;
     w.innerHTML = `<span class="label">Fim de partida</span><strong>${esc(label(win))} venceram!</strong>
       <span class="num">${fmt(Math.max(ta, tb))} × ${fmt(Math.min(ta, tb))}</span>
-      <a class="btn-whats" id="whatsBtn" target="_blank" rel="noopener" href="${waLink(resultText(g, rounds, null))}">${WA_ICON}Enviar resultado no WhatsApp</a>
+      <a class="btn-whats js-wa" id="whatsBtn" target="_blank" rel="noopener" href="${waLink(resultText(g, rounds, null))}" data-text="${esc(resultText(g, rounds, null))}">${WA_ICON}Enviar resultado no WhatsApp</a>
       <div class="row"><button class="btn-ghost" id="copyRes">Copiar texto</button><button class="btn-ghost" id="undoEnd">Desfazer última</button></div>
       <button class="btn-primary" id="rematch">Revanche</button>`;
     $('rematch').onclick = () => openSetup(true);
     $('undoEnd').onclick = () => ask('Desfazer a última rodada e reabrir a partida?', undo);
-    $('copyRes').onclick = () => copyText($('whatsBtn').dataset.text || resultText(g, rounds, null));
+    $('copyRes').onclick = () => copyText($('whatsBtn').dataset.text);
     // completa a mensagem com o confronto entre as duplas assim que o ranking chegar
     api('ranking').then(list => {
       const btn = $('whatsBtn'); if (!btn || !game || game.id !== g.id) return;
@@ -192,7 +192,7 @@ async function loadHistory() {
     return `<li><span class="m"><b>${winA ? '★ ' : ''}${esc(A)} <span class="sub">×</span> ${winB ? '★ ' : ''}${esc(B)}</b>
       <span class="sub num">${dateBR(g.created_at)} · limite ${fmt(g.limite)}</span></span>
       <span class="s"><span class="num"><b>${fmt(g.placar_a)}</b> × <b>${fmt(g.placar_b)}</b></span><br>
-      ${done ? `<a class="pill pill-whats" target="_blank" rel="noopener" href="${waLink(resultText(g, null, headToHead(data, g)))}">${WA_ICON}Enviar</a>` : `<button data-open="${g.id}">Continuar</button>`}</span></li>`;
+      ${done ? (t => `<a class="pill pill-whats js-wa" target="_blank" rel="noopener" href="${waLink(t)}" data-text="${esc(t)}">${WA_ICON}Enviar</a>`)(resultText(g, null, headToHead(data, g))) : `<button data-open="${g.id}">Continuar</button>`}</span></li>`;
   }).join('');
 }
 
@@ -301,6 +301,40 @@ function resultText(g, rds, h2h) {
   linhas.push(`Ranking completo: ${location.origin}/#ranking`);
   return linhas.join('\n');
 }
+
+// Escolha do app: no Android pergunta entre WhatsApp e WhatsApp Business;
+// no iPhone e no computador abre o menu de compartilhar do aparelho.
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const WA_APPS = { normal: 'com.whatsapp', business: 'com.whatsapp.w4b' };
+const waIntent = (text, pkg) => 'intent://send?text=' + encodeURIComponent(text) +
+  '#Intent;scheme=whatsapp;package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent(waLink(text)) + ';end';
+let waText = '';
+function openWaChooser(text) {
+  waText = text;
+  $('waNormal').href = waIntent(text, WA_APPS.normal);
+  $('waBusiness').href = waIntent(text, WA_APPS.business);
+  // o último app usado aparece primeiro
+  const last = LS.get('waApp', 'normal');
+  $('waNormal').style.order = last === 'normal' ? 0 : 1;
+  $('waBusiness').style.order = last === 'business' ? 0 : 1;
+  $('waSheet').hidden = false;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('.js-wa'); if (!a) return;
+  const text = a.dataset.text;
+  if (IS_ANDROID) { e.preventDefault(); openWaChooser(text); return; }
+  if (navigator.share) {
+    e.preventDefault();
+    navigator.share({ text }).catch(err => { if (err && err.name !== 'AbortError') location.href = waLink(text); });
+  }
+});
+$('waNormal').addEventListener('click', () => { LS.set('waApp', 'normal'); $('waSheet').hidden = true; });
+$('waBusiness').addEventListener('click', () => { LS.set('waApp', 'business'); $('waSheet').hidden = true; });
+$('waOther').onclick = () => {
+  $('waSheet').hidden = true;
+  if (navigator.share) navigator.share({ text: waText }).catch(() => {}); else copyText(waText);
+};
+$('waCancel').onclick = () => { $('waSheet').hidden = true; };
 
 function copyText(text) {
   const done = () => toast('Texto copiado. Cole no grupo do WhatsApp.');

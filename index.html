@@ -155,6 +155,21 @@
 </div>
 
 <!-- Confirmação -->
+<!-- Escolha do WhatsApp (Android) -->
+<div class="sheet" id="waSheet" hidden role="dialog" aria-modal="true" aria-labelledby="waTitle">
+  <div class="card">
+    <h2 id="waTitle">Enviar por qual WhatsApp?</h2>
+    <div class="wa-options">
+      <a class="btn-whats" id="waNormal" href="#">WhatsApp</a>
+      <a class="btn-whats wa-biz" id="waBusiness" href="#">WhatsApp Business</a>
+    </div>
+    <div class="row">
+      <button class="btn-ghost" id="waCancel">Cancelar</button>
+      <button id="waOther">Outro app</button>
+    </div>
+  </div>
+</div>
+
 <div class="sheet" id="confirm" hidden role="dialog" aria-modal="true">
   <div class="card">
     <h2 id="confirmText"></h2>

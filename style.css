@@ -144,3 +144,5 @@ details summary{cursor:pointer;font-weight:700;padding:6px 0}
 .pill-whats{display:inline-flex;align-items:center;gap:4px;margin-top:4px;text-decoration:none;color:#0f7a3d;border-color:#25d366;background:rgba(37,211,102,.12)}
 @media (prefers-color-scheme:dark){.pill-whats{color:#5ee59a}}
 .pill-whats svg{width:14px;height:14px}
+.wa-options{display:flex;flex-direction:column;gap:8px}
+.wa-biz{background:#128c7e;color:#fff}
