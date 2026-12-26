@@ -124,9 +124,18 @@ function renderGame() {
     w.hidden = false; $('entryPanel').hidden = true;
     w.innerHTML = `<span class="label">Fim de partida</span><strong>${esc(label(win))} venceram!</strong>
       <span class="num">${fmt(Math.max(ta, tb))} × ${fmt(Math.min(ta, tb))}</span>
-      <div class="row"><button class="btn-ghost" id="undoEnd">Desfazer última rodada</button><button class="btn-primary" id="rematch">Revanche</button></div>`;
+      <a class="btn-whats" id="whatsBtn" target="_blank" rel="noopener" href="${waLink(resultText(g, rounds, null))}">${WA_ICON}Enviar resultado no WhatsApp</a>
+      <div class="row"><button class="btn-ghost" id="copyRes">Copiar texto</button><button class="btn-ghost" id="undoEnd">Desfazer última</button></div>
+      <button class="btn-primary" id="rematch">Revanche</button>`;
     $('rematch').onclick = () => openSetup(true);
     $('undoEnd').onclick = () => ask('Desfazer a última rodada e reabrir a partida?', undo);
+    $('copyRes').onclick = () => copyText($('whatsBtn').dataset.text || resultText(g, rounds, null));
+    // completa a mensagem com o confronto entre as duplas assim que o ranking chegar
+    api('ranking').then(list => {
+      const btn = $('whatsBtn'); if (!btn || !game || game.id !== g.id) return;
+      const text = resultText(g, rounds, headToHead(list, g));
+      btn.href = waLink(text); btn.dataset.text = text;
+    }).catch(() => {});
   } else if (ta >= g.limite && tb >= g.limite && ta === tb) {
     w.hidden = false; $('entryPanel').hidden = false;
     w.innerHTML = '<span class="label">Empate no limite</span><strong>Joguem mais uma rodada para desempatar</strong>';
@@ -183,8 +192,76 @@ async function loadHistory() {
     return `<li><span class="m"><b>${winA ? '★ ' : ''}${esc(A)} <span class="sub">×</span> ${winB ? '★ ' : ''}${esc(B)}</b>
       <span class="sub num">${dateBR(g.created_at)} · limite ${fmt(g.limite)}</span></span>
       <span class="s"><span class="num"><b>${fmt(g.placar_a)}</b> × <b>${fmt(g.placar_b)}</b></span><br>
-      ${done ? '<span class="pill">encerrada</span>' : `<button data-open="${g.id}">Continuar</button>`}</span></li>`;
+      ${done ? `<a class="pill pill-whats" target="_blank" rel="noopener" href="${waLink(resultText(g, null, headToHead(data, g)))}">${WA_ICON}Enviar</a>` : `<button data-open="${g.id}">Continuar</button>`}</span></li>`;
   }).join('');
+}
+
+/* ---------- aviso no WhatsApp ---------- */
+// O WhatsApp abre com a mensagem pronta; a pessoa escolhe o grupo e toca em enviar.
+const WA_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.4-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2Z"/></svg>';
+const waLink = text => 'https://wa.me/?text=' + encodeURIComponent(text);
+const pairKey = names => names.map(key).sort().join('|');
+
+// Quantas vezes cada uma dessas duas duplas já ganhou da outra, em todas as partidas encerradas.
+function headToHead(list, g) {
+  const kA = pairKey(teamA(g)), kB = pairKey(teamB(g));
+  let a = 0, b = 0;
+  (list || []).forEach(p => {
+    if (p.status && p.status !== 'encerrada') return;
+    const k1 = pairKey([p.a1, p.a2]), k2 = pairKey([p.b1, p.b2]);
+    if (!((k1 === kA && k2 === kB) || (k1 === kB && k2 === kA))) return;
+    const winKey = p.vencedor === 'A' ? k1 : k2;
+    if (winKey === kA) a++; else if (winKey === kB) b++;
+  });
+  return a + b > 0 ? { a, b } : null;
+}
+
+function duracao(g) {
+  if (!g.finished_at) return '';
+  const min = Math.round((new Date(g.finished_at) - new Date(g.created_at)) / 60000);
+  if (min < 1 || min > 24 * 60) return '';
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+}
+
+function resultText(g, rds, h2h) {
+  const A = label(teamA(g)), B = label(teamB(g));
+  const winA = g.vencedor === 'A';
+  const [win, lose] = winA ? [A, B] : [B, A];
+  const [pw, pl] = winA ? [g.placar_a, g.placar_b] : [g.placar_b, g.placar_a];
+  const dia = new Date(g.finished_at || g.created_at).toLocaleDateString('pt-BR');
+  const linhas = [
+    '🃏 *Placar do Buraco* · fim de partida!',
+    '',
+    `🏆 *${win}* venceram`,
+    `*${fmt(pw)}* × ${fmt(pl)} contra ${lose}`,
+    '',
+    `🎯 Limite de ${fmt(g.limite)} pontos`
+  ];
+  const info = [];
+  if (rds && rds.length) info.push(`${rds.length} rodada${rds.length === 1 ? '' : 's'}`);
+  const d = duracao(g); if (d) info.push(d + ' de jogo');
+  info.push(dia);
+  linhas.push('🔁 ' + info.join(' · '));
+  if (rds && rds.length) {
+    let best = null;
+    rds.forEach(r => [['A', r.pontos_a], ['B', r.pontos_b]].forEach(([t, v]) => { if (!best || v > best.v) best = { v, t, n: r.numero }; }));
+    if (best && best.v > 0) linhas.push(`💥 Maior rodada: ${fmt(best.v)} pontos (${best.t === 'A' ? A : B}, ${best.n}ª)`);
+  }
+  if (h2h) linhas.push('', `📊 Confronto: ${A} ${h2h.a} × ${h2h.b} ${B}`);
+  linhas.push('', `Histórico e ranking: ${location.origin}/#ranking`);
+  return linhas.join('\n');
+}
+
+function copyText(text) {
+  const done = () => toast('Texto copiado. Cole no grupo do WhatsApp.');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+  else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.appendChild(t); t.select();
+  try { document.execCommand('copy') ? done() : toast('Não deu para copiar neste celular.'); } catch (e) { toast('Não deu para copiar neste celular.'); }
+  t.remove();
 }
 
 /* ---------- ranking ---------- */
