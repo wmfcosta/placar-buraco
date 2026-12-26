@@ -228,27 +228,77 @@ function resultText(g, rds, h2h) {
   const winA = g.vencedor === 'A';
   const [win, lose] = winA ? [A, B] : [B, A];
   const [pw, pl] = winA ? [g.placar_a, g.placar_b] : [g.placar_b, g.placar_a];
+  const dif = pw - pl;
   const dia = new Date(g.finished_at || g.created_at).toLocaleDateString('pt-BR');
-  const linhas = [
-    '🃏 *Placar do Buraco* · fim de partida!',
-    '',
-    `🏆 *${win}* venceram`,
-    `*${fmt(pw)}* × ${fmt(pl)} contra ${lose}`,
-    '',
-    `🎯 Limite de ${fmt(g.limite)} pontos`
-  ];
-  const info = [];
-  if (rds && rds.length) info.push(`${rds.length} rodada${rds.length === 1 ? '' : 's'}`);
-  const d = duracao(g); if (d) info.push(d + ' de jogo');
-  info.push(dia);
-  linhas.push('🔁 ' + info.join(' · '));
+  // Sorteia as frases a partir do id da partida: a mesma partida sempre gera o mesmo texto.
+  let seed = 0; for (const ch of String(g.id)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const pick = arr => {
+    seed = (seed + 0x6D2B79F5) >>> 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return arr[((x ^ (x >>> 14)) >>> 0) % arr.length];
+  };
+  const W = `*${win}*`, L = lose;
+
+  const abertura = pick([
+    '🚨 *PLANTÃO DO BURACO* 🚨\nAcabou a partida e tem gente chorando no cantinho!',
+    '📢 *URGENTE:* a mesa de buraco acaba de produzir campeões... e vítimas.',
+    '🃏 *Placar do Buraco informa:* a partida acabou e o clima tá pesado na mesa.',
+    '🎙️ *Direto da mesa de baralho:* fim de jogo, senhoras e senhores!'
+  ]);
+
+  let resultado, zoeira;
+  if (pl < 0) {
+    resultado = pick([`🏆 ${W} passaram o rodo!`, `🏆 ${W} não tiveram dó nem piedade!`]);
+    zoeira = pick([
+      `😱 ${L} terminaram NO NEGATIVO. Saíram devendo pontos pro baralho.`,
+      `🕳️ ${L} cavaram tanto que acharam petróleo: terminaram no negativo.`
+    ]);
+  } else if (dif >= 1500) {
+    resultado = pick([`🏆 ${W} deram uma surra histórica!`, `🏆 ${W} aplicaram uma lavada de respeito!`, `🏆 Atropelo! ${W} nem suaram.`]);
+    zoeira = pick([
+      `🧺 ${L} levaram uma lavada que nem máquina de lavar dá conta.`,
+      `🔎 ${L} ainda estão procurando as cartas debaixo da mesa.`,
+      `📞 Alguém liga para ${L}? Parece que esqueceram de jogar.`
+    ]);
+  } else if (dif <= 200) {
+    resultado = pick([`🏆 ${W} ganharam no sufoco!`, `🏆 Vitória no detalhe pra ${W}!`, `🏆 ${W} levaram no último suspiro!`]);
+    zoeira = pick([
+      `😤 ${L} perderam por um fio de cabelo. Vão passar a noite pensando naquela canastra.`,
+      `🫣 ${L} chegaram tão perto que já estavam comemorando. Doeu, né?`,
+      `🎢 Jogo de infartar! ${L} saem de cabeça erguida (e coração acelerado).`
+    ]);
+  } else {
+    resultado = pick([`🏆 ${W} venceram com autoridade!`, `🏆 Deu ${W}, sem choro nem vela!`, `🏆 ${W} mandaram muito bem!`]);
+    zoeira = pick([
+      `🤡 ${L} jogaram bem... pra quem estava jogando dominó.`,
+      `🧻 Um lencinho para ${L}, por favor.`,
+      `🙏 ${L} já estão culpando o embaralhamento.`
+    ]);
+  }
+
+  const linhas = [abertura, '', resultado, `📊 *${fmt(pw)}* × ${fmt(pl)} contra ${L}`, zoeira, ''];
+
   if (rds && rds.length) {
     let best = null;
     rds.forEach(r => [['A', r.pontos_a], ['B', r.pontos_b]].forEach(([t, v]) => { if (!best || v > best.v) best = { v, t, n: r.numero }; }));
-    if (best && best.v > 0) linhas.push(`💥 Maior rodada: ${fmt(best.v)} pontos (${best.t === 'A' ? A : B}, ${best.n}ª)`);
+    if (best && best.v >= 300) linhas.push(`💥 Rodada do século: ${fmt(best.v)} pontos de ${best.t === 'A' ? A : B} na ${best.n}ª rodada. Teve gente que nem viu a cor das cartas.`);
   }
-  if (h2h) linhas.push('', `📊 Confronto: ${A} ${h2h.a} × ${h2h.b} ${B}`);
-  linhas.push('', `Histórico e ranking: ${location.origin}/#ranking`);
+  const min = g.finished_at ? Math.round((new Date(g.finished_at) - new Date(g.created_at)) / 60000) : 0;
+  const d = duracao(g);
+  if (d && min <= 30) linhas.push(`⏱️ Durou só ${d}. Mais rápido que miojo!`);
+  else if (d && min >= 120) linhas.push(`⏱️ ${d} de jogo. Já dava pra ter pedido duas pizzas.`);
+  else if (d) linhas.push(`⏱️ ${d} de jogo`);
+  linhas.push(`🎯 Limite de ${fmt(g.limite)} pontos${rds && rds.length ? ` · ${rds.length} rodada${rds.length === 1 ? '' : 's'}` : ''} · ${dia}`);
+
+  if (h2h) {
+    const [lead, back, lp, bp] = h2h.a >= h2h.b ? [A, B, h2h.a, h2h.b] : [B, A, h2h.b, h2h.a];
+    if (lp === bp) linhas.push('', `⚔️ Confronto: ${A} ${h2h.a} × ${h2h.b} ${B}. Empate! Clima de final de campeonato.`);
+    else linhas.push('', `⚔️ Confronto: ${lead} ${lp} × ${bp} ${back}. ${pick(['A freguesia tá formada!', `${back} pedem revanche com advogado.`, `${back}, a fila anda... pra trás.`])}`);
+  }
+
+  linhas.push('', pick(['Revanche quando? 👀', 'Perdedores pagam o café ☕', 'Quem perdeu lava a louça 🍽️', 'Próxima rodada é na casa de quem perdeu 🏠']));
+  linhas.push(`Ranking completo: ${location.origin}/#ranking`);
   return linhas.join('\n');
 }
 
